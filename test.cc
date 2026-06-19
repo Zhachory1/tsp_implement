@@ -27,16 +27,11 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "glog/logging.h"
+#include "tsp.h"
 
 ABSL_FLAG(std::string, graph_file, "", "File with input graph");
 ABSL_FLAG(std::string, algorithm, "closest_neighbor",
           "Algorithm to choose: brute_force, closest_neighbor, 1, or 2.");
-
-typedef std::unordered_map< std::string, std::unordered_map<std::string, int> > Graph;
-typedef std::pair< std::string, int > TspResult;
-typedef std::unordered_set< std::string > FoundCities;
-
-enum class Algorithm { kUndefined, kBruteForce, kClosestNeighbor };
 
 absl::StatusOr<Algorithm> parseAlgorithm(const std::string& algorithm) {
   if (algorithm == "brute_force" || algorithm == "brute-force" || algorithm == "1") {
@@ -148,29 +143,31 @@ absl::StatusOr<TspResult> closest_neighbor(const Graph& graph) {
   TspResult best_result = {"", INT_MAX};
   for(auto it = graph.begin(); it != graph.end(); ++it) {
     std::string start_city = it->first;
-    std::string next_city = start_city;
+    std::string current_city = start_city;
     FoundCities completed;
     completed.insert(start_city);
     int cost = 0;
-    std::string path = next_city;
-    do {
-      next_city = least(graph, completed, next_city, cost);
-      if (!next_city.empty()) {
-        path.append("--->");
-        path.append(next_city);
-        completed.insert(next_city);
-      } else {
-        next_city = start_city;
+    std::string path = current_city;
+    while (completed.size() < graph.size()) {
+      std::string next_city = least(graph, completed, current_city, cost);
+      if (next_city.empty()) {
+        return absl::FailedPreconditionError("Graph is not complete.");
       }
-    } while (next_city != start_city);
-    if (completed.size() != graph.size()) {
-      LOG(INFO) << completed.size() << " " << graph.size();
+      path.append("--->");
+      path.append(next_city);
+      completed.insert(next_city);
+      current_city = next_city;
+    }
+    auto return_edge = graph.at(current_city).find(start_city);
+    if (return_edge == graph.at(current_city).end()) {
       return absl::FailedPreconditionError("Graph is not complete.");
-    } else {
-      if (cost < best_result.second) {
-        best_result.first = path;
-        best_result.second = cost;
-      }
+    }
+    cost += return_edge->second;
+    path.append("--->");
+    path.append(start_city);
+    if (cost < best_result.second) {
+      best_result.first = path;
+      best_result.second = cost;
     }
   }
   return best_result;
@@ -217,9 +214,17 @@ absl::StatusOr<TspResult> brute_force(const Graph& graph) {
         break;
       }
     }
+    if (validPath) {
+      const auto return_edge = graph.at(current).find(keys[0]);
+      if (return_edge == graph.at(current).end()) {
+        validPath = false;
+      } else {
+        cost += return_edge->second;
+      }
+    }
     if (validPath && cost < best_result.second) {
       best_result.second = cost;
-      best_result.first = join(keys.begin(), keys.end(), "--->");
+      best_result.first = join(keys.begin(), keys.end(), "--->", "--->" + keys[0]);
     }
   } while(std::next_permutation(keys.begin(), keys.end()));
 
@@ -293,6 +298,7 @@ absl::StatusOr<Graph> readInGraph(std::string filename) {
   return graph;
 }
 
+#ifndef UNIT_TESTING
 int main(int argc, char** argv) {
   google::InitGoogleLogging(argv[0]);
   absl::SetProgramUsageMessage(
@@ -342,3 +348,4 @@ int main(int argc, char** argv) {
   }
   return 0;
 }
+#endif
