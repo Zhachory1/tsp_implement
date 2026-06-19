@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <climits>
+#include <exception>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -28,13 +29,28 @@
 #include "glog/logging.h"
 
 ABSL_FLAG(std::string, graph_file, "", "File with input graph");
-ABSL_FLAG(int, algorithm , 2, "Which algorithm to choose.");
+ABSL_FLAG(std::string, algorithm, "closest_neighbor",
+          "Algorithm to choose: brute_force, closest_neighbor, 1, or 2.");
 
 typedef std::unordered_map< std::string, std::unordered_map<std::string, int> > Graph;
 typedef std::pair< std::string, int > TspResult;
 typedef std::unordered_set< std::string > FoundCities;
 
 enum class Algorithm { kUndefined, kBruteForce, kClosestNeighbor };
+
+absl::StatusOr<Algorithm> parseAlgorithm(const std::string& algorithm) {
+  if (algorithm == "brute_force" || algorithm == "brute-force" || algorithm == "1") {
+    return Algorithm::kBruteForce;
+  }
+  if (algorithm == "closest_neighbor" || algorithm == "closest-neighbor" ||
+      algorithm == "nearest_neighbor" || algorithm == "nearest-neighbor" ||
+      algorithm == "2") {
+    return Algorithm::kClosestNeighbor;
+  }
+  return absl::InvalidArgumentError(
+      absl::StrCat("Unknown algorithm '", algorithm,
+                   "'. Use brute_force or closest_neighbor."));
+}
 
 template<typename K, typename V>
 void print_map(std::unordered_map<K,V> const &m) {
@@ -213,26 +229,66 @@ absl::StatusOr<TspResult> brute_force(const Graph& graph) {
   return best_result;
 }
 
-Graph readInGraph(std::string filename) {
+absl::StatusOr<Graph> readInGraph(std::string filename) {
+  if (filename.empty()) {
+    return absl::InvalidArgumentError("--graph_file is required.");
+  }
+
   Graph graph;
   std::string line;
-  std::ifstream f (filename);
+  std::ifstream f(filename);
+  if (!f.is_open()) {
+    return absl::NotFoundError(absl::StrCat("Could not open graph file: ", filename));
+  }
+
   bool doneWithNodes = false;
-  while ( std::getline(f, line) ) {
-    if ( (trim(line).compare("") == 0) ) {
+  int line_number = 0;
+  while (std::getline(f, line)) {
+    line_number++;
+    std::string trimmed = trim(line);
+    if (trimmed.empty()) {
       doneWithNodes = true;
-    } else if (doneWithNodes) {
-      auto tokens = split(line, ' ');
+      continue;
+    }
+
+    if (doneWithNodes) {
+      auto tokens = split(trimmed, ' ');
+      if (tokens.size() != 3) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("Invalid edge on line ", line_number,
+                         ": expected '<city_a> <city_b> <cost>'."));
+      }
+      int cost;
+      try {
+        cost = std::stoi(tokens[2]);
+      } catch (const std::exception&) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("Invalid edge cost on line ", line_number, ": ", tokens[2]));
+      }
+      if (cost < 0) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("Invalid negative edge cost on line ", line_number, "."));
+      }
       auto a_edges = graph.find(tokens[0]);
       auto b_edges = graph.find(tokens[1]);
-      if (a_edges != graph.end() && b_edges != graph.end()) {
-        a_edges->second.insert({tokens[1], std::stoi(tokens[2])});
-        b_edges->second.insert({tokens[0], std::stoi(tokens[2])});
+      if (a_edges == graph.end() || b_edges == graph.end()) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("Unknown city in edge on line ", line_number, "."));
       }
+      a_edges->second.insert({tokens[1], cost});
+      b_edges->second.insert({tokens[0], cost});
     } else {
+      if (graph.find(trimmed) != graph.end()) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("Duplicate city on line ", line_number, ": ", trimmed));
+      }
       std::unordered_map<std::string, int> temp;
-      graph.insert(std::make_pair(trim(line), temp));
+      graph.insert(std::make_pair(trimmed, temp));
     }
+  }
+
+  if (graph.empty()) {
+    return absl::InvalidArgumentError("Graph file does not contain any cities.");
   }
   return graph;
 }
@@ -243,10 +299,20 @@ int main(int argc, char** argv) {
     "This program solves TSP with an algorithm of your choosing.");
   absl::ParseCommandLine(argc, argv);
 
-  const Graph& graph = readInGraph(absl::GetFlag(FLAGS_graph_file));
+  absl::StatusOr<Graph> graph_or = readInGraph(absl::GetFlag(FLAGS_graph_file));
+  if (!graph_or.ok()) {
+    std::cout << graph_or.status().ToString() << "\n";
+    return 1;
+  }
+  const Graph& graph = graph_or.value();
   LOG(INFO) << "Graph size: " << graph.size();
 
-  const Algorithm algo = Algorithm(absl::GetFlag(FLAGS_algorithm));
+  absl::StatusOr<Algorithm> algo_or = parseAlgorithm(absl::GetFlag(FLAGS_algorithm));
+  if (!algo_or.ok()) {
+    std::cout << algo_or.status().ToString() << "\n";
+    return 1;
+  }
+  const Algorithm algo = algo_or.value();
 
   absl::StatusOr<TspResult> result;
   double duration;
