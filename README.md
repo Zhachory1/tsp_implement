@@ -15,6 +15,7 @@ This repo currently uses Bazel.
 
 ```bash
 bazel build :tsp_main
+bazel test :tsp_test
 bazel run :tsp_main -- --graph_file=graph5.txt --algorithm=closest_neighbor
 bazel run :tsp_main -- --graph_file=graph5.txt --algorithm=brute_force
 ```
@@ -35,8 +36,9 @@ The structure is simple enough.
 1. Read in arguments
 2. Parse in graph file into an object
 3. Send graph to chosen algorithm
-4. Time the algorithm
-5. Get result and print out path and time it took
+4. Include the return-to-start edge in the tour path/cost
+5. Time the algorithm
+6. Get result and print out path and time it took
 
 ## Algorithms to look at
 I want to take a look at a few listed in [Traveling Salesman Problem: An Overview of Applications, Formulations, and Solution Approaches](https://cdn.intechopen.com/pdfs/12736/intechtraveling_salesman_problem_an_overview_of_applications_formulations_and_solution_approaches.pdf):
