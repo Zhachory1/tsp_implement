@@ -1,5 +1,4 @@
-#define UNIT_TESTING
-#include "test.cc"
+#include "tsp.h"
 
 #include <cassert>
 #include <cstdlib>
