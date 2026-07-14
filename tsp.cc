@@ -1,37 +1,18 @@
-// test.cc
-// Solve the traveling Salesman problem.
-//
-// To compile, use this command:
-//  bazel build :tsp_main
-// To run, use this command:
-//  bazel run :tsp_main -- --graph_file=file_name.txt
+#include "tsp.h"
 
 #include <algorithm>
 #include <cctype>
 #include <climits>
 #include <exception>
 #include <fstream>
-#include <functional>
-#include <iostream>
-#include <locale>
 #include <sstream>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
-#include "absl/flags/flag.h"
-#include "absl/flags/parse.h"
-#include "absl/flags/usage.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
-#include "glog/logging.h"
-#include "tsp.h"
-
-ABSL_FLAG(std::string, graph_file, "", "File with input graph");
-ABSL_FLAG(std::string, algorithm, "closest_neighbor",
-          "Algorithm to choose: brute_force, closest_neighbor, 1, or 2.");
 
 absl::StatusOr<Algorithm> parseAlgorithm(const std::string& algorithm) {
   if (algorithm == "brute_force" || algorithm == "brute-force" || algorithm == "1") {
@@ -47,27 +28,20 @@ absl::StatusOr<Algorithm> parseAlgorithm(const std::string& algorithm) {
                    "'. Use brute_force or closest_neighbor."));
 }
 
-template<typename K, typename V>
-void print_map(std::unordered_map<K,V> const &m) {
-    for (auto const& pair: m) {
-        LOG(INFO) << "{" << pair.first << ": " << pair.second << "}";
-    }
-}
-
 template<typename InputIt>
 std::string join(InputIt begin,
                  InputIt end,
-                 const std::string & separator =", ",  // see 1.
-                 const std::string & concluder ="")    // see 1.
+                 const std::string & separator =", ",
+                 const std::string & concluder ="")
 {
     std::ostringstream ss;
 
     if(begin != end)
     {
-        ss << *begin++; // see 3.
+        ss << *begin++;
     }
 
-    while(begin != end) // see 3.
+    while(begin != end)
     {
         ss << separator;
         ss << *begin++;
@@ -77,19 +51,16 @@ std::string join(InputIt begin,
     return ss.str();
 }
 
-// trim from start
 static inline std::string &ltrim(std::string &s) {
     s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](int c) {return !std::isspace(c);}));
     return s;
 }
 
-// trim from end
 static inline std::string &rtrim(std::string &s) {
     s.erase(std::find_if(s.rbegin(), s.rend(), [](int c) {return !std::isspace(c);}).base(), s.end());
     return s;
 }
 
-// trim from both ends
 static inline std::string &trim(std::string &s) {
     return ltrim(rtrim(s));
 }
@@ -125,20 +96,6 @@ std::string least(const Graph& graph, const FoundCities& completed, std::string 
   return nc;
 }
 
-// closest_neigher hueristically solves TSP by making a graph of closest neighbors
-//
-// params:
-//  graph -> Graph object with entire graph in map<key, map<key, cost>> structure
-//
-// returns:
-//  statusor<TspResult> containing an error if something fails. else the best tsp
-//    result found
-//
-// Basically, we go through all the nodes as the start city. From the start city,
-//  we choose the closest neighbor and go through. We continue until we have went
-//  through all the citys. Store path and cost. Try the next start_city. If that
-//  result is better than the last result, switch them. repeat until all start
-//  cities have been done. Return result.
 absl::StatusOr<TspResult> closest_neighbor(const Graph& graph) {
   TspResult best_result = {"", INT_MAX};
   for(auto it = graph.begin(); it != graph.end(); ++it) {
@@ -173,18 +130,6 @@ absl::StatusOr<TspResult> closest_neighbor(const Graph& graph) {
   return best_result;
 }
 
-// brute_force greedily solves TSP by making checking all permutations
-//
-// params:
-//  graph -> Graph object with entire graph in map<key, map<key, cost>> structure
-//
-// returns:
-//  statusor<TspResult> containing an error if something fails. else the best tsp
-//    result found
-//
-// Basically I just create a permutation of nodes 1 by 1. If the permutation is
-//  valid path, I check it with my current best and store it if it's better. The
-//  algo ends when I have checked all the permutations.
 absl::StatusOr<TspResult> brute_force(const Graph& graph) {
   TspResult best_result = {"", INT_MAX};
   std::vector<std::string> keys;
@@ -297,55 +242,3 @@ absl::StatusOr<Graph> readInGraph(std::string filename) {
   }
   return graph;
 }
-
-#ifndef UNIT_TESTING
-int main(int argc, char** argv) {
-  google::InitGoogleLogging(argv[0]);
-  absl::SetProgramUsageMessage(
-    "This program solves TSP with an algorithm of your choosing.");
-  absl::ParseCommandLine(argc, argv);
-
-  absl::StatusOr<Graph> graph_or = readInGraph(absl::GetFlag(FLAGS_graph_file));
-  if (!graph_or.ok()) {
-    std::cout << graph_or.status().ToString() << "\n";
-    return 1;
-  }
-  const Graph& graph = graph_or.value();
-  LOG(INFO) << "Graph size: " << graph.size();
-
-  absl::StatusOr<Algorithm> algo_or = parseAlgorithm(absl::GetFlag(FLAGS_algorithm));
-  if (!algo_or.ok()) {
-    std::cout << algo_or.status().ToString() << "\n";
-    return 1;
-  }
-  const Algorithm algo = algo_or.value();
-
-  absl::StatusOr<TspResult> result;
-  double duration;
-  std::clock_t start = std::clock();
-  switch (algo) {
-    case Algorithm::kBruteForce:
-      LOG(INFO) << "Running the brute force algorithm...";
-      result = brute_force(graph);
-      break;
-    case Algorithm::kClosestNeighbor:
-      LOG(INFO) << "Running the closest neighbor algorithm...";
-      result = closest_neighbor(graph);
-      break;
-    default:
-      LOG(ERROR) << "Please input a valid algorithm.";
-      return 1;
-  }
-  duration = ( std::clock() - start ) / (double) CLOCKS_PER_SEC;
-
-
-  if (result.ok()) {
-    std::cout << "Path: " << result->first << "\n";
-    std::cout << "Cost of this path is: " << result->second << "\n";
-    std::cout << "Seconds it took: "<< duration <<'\n';
-  } else {
-    std::cout << result.status().ToString() << "\n";
-  }
-  return 0;
-}
-#endif

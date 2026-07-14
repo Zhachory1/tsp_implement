@@ -1,8 +1,9 @@
-#define UNIT_TESTING
-#include "test.cc"
+#include "tsp.h"
 
 #include <cassert>
+#include <cstdlib>
 #include <fstream>
+#include <string>
 
 int main() {
   Graph graph = {
@@ -18,12 +19,15 @@ int main() {
 
   auto nearest = closest_neighbor(graph);
   assert(nearest.ok());
+  assert(nearest->second == 13);
   assert(nearest->first.find("--->") != std::string::npos);
 
   auto algo = parseAlgorithm("closest_neighbor");
   assert(algo.ok() && algo.value() == Algorithm::kClosestNeighbor);
 
-  const char* path = "/tmp/tsp_graph_test.txt";
+  const char* test_tmpdir = std::getenv("TEST_TMPDIR");
+  const std::string path = std::string(test_tmpdir ? test_tmpdir : "/tmp") +
+                           "/tsp_graph_test.txt";
   std::ofstream out(path);
   out << "A\nB\n\nA B 7\n";
   out.close();
