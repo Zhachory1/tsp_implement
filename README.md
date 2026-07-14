@@ -16,6 +16,11 @@ This repo currently uses Bazel.
 ```bash
 bazel build :tsp_main
 bazel test :tsp_test
+```
+
+Run both supported algorithms against the same graph and compare the printed `Path` and `Cost of this path is` lines:
+
+```bash
 bazel run :tsp_main -- --graph_file=graph5.txt --algorithm=closest_neighbor
 bazel run :tsp_main -- --graph_file=graph5.txt --algorithm=brute_force
 ```
@@ -40,14 +45,20 @@ The structure is simple enough.
 5. Time the algorithm
 6. Get result and print out path and time it took
 
-## Algorithms to look at
-I want to take a look at a few listed in [Traveling Salesman Problem: An Overview of Applications, Formulations, and Solution Approaches](https://cdn.intechopen.com/pdfs/12736/intechtraveling_salesman_problem_an_overview_of_applications_formulations_and_solution_approaches.pdf):
+## Supported algorithms
 
-1. Brute force (check all permutations)
-2. Held–Karp algorithm
-3. Closest neighbor hueristic
-4. Shortest edge hueristic
-5. Subtour hueristic
-6. Genetic algorithm
-7. Ant colony
-8. Christofide heuristic
+This MVP supports and tests two algorithms:
+
+1. Brute force: checks all city permutations and returns the cheapest complete tour.
+2. Closest neighbor heuristic: tries each city as a start and repeatedly visits the cheapest unvisited neighbor.
+
+## Deferred roadmap
+
+Keep the repo focused on correctness for the current MVP before adding more TSP algorithms. Future candidates from [Traveling Salesman Problem: An Overview of Applications, Formulations, and Solution Approaches](https://cdn.intechopen.com/pdfs/12736/intechtraveling_salesman_problem_an_overview_of_applications_formulations_and_solution_approaches.pdf) are deferred:
+
+1. Held–Karp algorithm
+2. Shortest edge heuristic
+3. Subtour heuristic
+4. Genetic algorithm
+5. Ant colony
+6. Christofides heuristic
